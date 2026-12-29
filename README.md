@@ -25,3 +25,4 @@ npm start
 Open `http://127.0.0.1:3742` and set your local PIN or password on first launch.
 
 For Event ID `100` boot logs, `HKLM` Registry edits, and system caches, run your terminal as **Administrator** (or register the scheduled task from **Boot & Modes**).
+"# AdminPanel_v2" 
