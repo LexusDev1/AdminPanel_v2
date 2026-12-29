@@ -1,28 +1,95 @@
 # Windows Admin Panel
 
-A local-only (`127.0.0.1`) web panel I built to manage Windows 10/11 laptops and PCs from one place without relying on third-party bloatware cleaners or scattered Windows tools.
+A local-only (`127.0.0.1`) Windows 10/11 administration dashboard built with Node.js, Express, TypeScript, EJS, and SQLite. Designed to consolidate crash telemetry, startup and program control, cache cleanup, app locking, and boot automation into a single lightweight interface.
 
-It runs locally behind a PIN/password, defaults to a Dry-Run preview mode so you can inspect every PowerShell/CMD/`reg` command before it runs, and automatically backs up Registry keys (`.reg`) and Restore Points before making changes.
+---
 
-## What It Does
-- **Telemetry & Crash Tracking:** Pulls app crashes, freezes, unexpected shutdowns, and GPU driver resets (`1000`, `1002`, `41`, `4101`), WER folders, and Reliability Records. Keeps a lightweight 3–5s watcher in RAM and only writes to SQLite when a CPU, RAM, disk queue, or network spike happens. Also tracks Windows boot times (Event ID `100`) and battery capacity/health over time.
-- **Startup, Apps & Processes:** View and toggle startup items across all 4 Windows locations (Registry `Run`, Startup folders, Task Scheduler, non-Microsoft Services), uninstall desktop or Store/Appx apps with a `Do Not Remove` guard on core Windows packages, block executables with IFEO, switch Power Plans, and manage running processes.
-- **Cache Cleanup & Storage Delta:** Scans Safe, Gaming & Dev (NVIDIA/AMD shaders, Steam, Discord, `npm`/`pip`/`yarn`), and System caches. Skips files modified in the last 24h and skips locked/running browser caches cleanly, then records exact Drive `C:` free space before and after.
-- **App Locks:** Lock apps with either native UAC elevation (`~ RUNASADMIN`, blocked on multi-process browsers) or an IFEO Gatekeeper PIN prompt that skips browser tab subprocesses.
-- **Boot Auto-Start & Quick Modes:** Optional Task Scheduler setup to launch silently with Administrator privileges on logon, plus one-click presets (Gaming Mode, Work Mode), an Ignore List, and a Saved Snippets drawer.
+## Key Features
+
+- **Telemetry & Problem Tracker**
+  - Pulls application crashes (`1000`), hangs (`1002`), unexpected shutdowns (`41`), and GPU driver resets (`4101`) from Windows Event Viewer, `Win32_ReliabilityRecords`, and Windows Error Reporting (`WER`).
+  - Runs a lightweight background watcher (3–5s interval) keeping the last 60 seconds in memory and writing snapshots to SQLite only when CPU, RAM, disk queue, or network spikes occur.
+  - Tracks Windows boot duration history (`Diagnostics-Performance/Operational` Event ID `100`) and laptop battery design vs. full-charge capacity over time.
+
+- **Total Program Control**
+  - **Unified Startup Manager:** Reads and toggles startup entries across Registry `Run` keys (`HKCU`/`HKLM`), Startup folders, Task Scheduler, and non-Microsoft Services.
+  - **Desktop & Store Uninstaller:** Uninstalls desktop apps (`winget` / `UninstallString`) and Appx packages while protecting critical Windows components (`VCLibs`, `.NET`, `ShellExperienceHost`, drivers) with `DO NOT REMOVE` locks and automatic Restore Points.
+  - **Hard App Blocker & Process Control:** Blocks executables via Image File Execution Options (`IFEO`), manages running processes (`taskkill`, CPU priority), and switches Windows Power Plans (`powercfg`).
+
+- **Cache Search & Storage Delta**
+  - Scans and categorizes **Safe**, **Gaming & Dev** (NVIDIA/AMD shaders, Steam, Discord, `npm`, `pip`, `yarn`), and **System** (`SoftwareDistribution\Download`, Delivery Optimization) caches with a local `Chart.js` breakdown.
+  - Supports a 24-hour file age guard, skips locked files and active browser/app caches while running, and logs exact Drive `C:` free space before and after each cleanup.
+
+- **App Password Locks**
+  - **Method A (UAC Elevation):** Forces `~ RUNASADMIN` per executable path (blocked on multi-process browsers/apps to prevent tab crashes).
+  - **Method B (IFEO Gatekeeper):** Prompts for your panel PIN/password against SQLite (`scrypt`) before launching, automatically bypassing `--type=` child subprocesses for multi-process browsers.
+
+- **Boot Auto-Start, Quick Modes & Safety**
+  - **Dry-Run & Command Preview:** Preview exact PowerShell, CMD, and `reg` commands before execution, with a global Dry-Run toggle and automatic `.reg` backups before Registry edits.
+  - **Boot Task & Quick Modes:** Task Scheduler scripts (`AtLogOn` / `AtStartup`) for silent elevated startup, one-click **Gaming Mode** and **Work Mode** presets, a global Ignore List, CSV/JSON table exports, and a Saved Snippets drawer.
+
+---
+
+## Screenshots
+
+### 1. Telemetry & Problem Tracker
+![Telemetry](screenshots/Telemetry.png)
+
+---
+
+### 2. Total Program Control
+![Programs](screenshots/Programs.png)
+
+---
+
+### 3. Cache Search, Chart & Storage Before / After
+![Caches](screenshots/Caches.png)
+
+---
+
+### 4. App Password Locks
+![App Locks](screenshots/AppLocks.png)
+
+---
+
+### 5. Boot Auto-Start & Quick Modes
+![Boot & Modes](screenshots/Boot%26Modes.png)
+
+---
+
+### 6. Action History, Backups & Saved Snippets
+![History](screenshots/History.png)
+
+---
+
+### 7. Settings & Global Ignore List
+![Settings](screenshots/Settings.png)
+
+---
 
 ## Requirements
-- Windows 10 or Windows 11
-- Node.js 22.5+ or 26+ (uses built-in `node:sqlite`, or `better-sqlite3` if compiled)
-- PowerShell 5.1+ (built into Windows)
 
-## Running Locally
+- **Operating System:** Windows 10 or Windows 11
+- **Runtime:** Node.js v22.5+ or v26+ (uses built-in `node:sqlite`, or `better-sqlite3` if native build tools are installed)
+- **Built-in Tools:** PowerShell 5.1+, `reg.exe`, `powercfg.exe`, `schtasks` (`winget` optional)
+
+---
+
+## Installation & Usage
+
 ```powershell
 npm install
 npm run build
 npm start
 ```
-Open `http://127.0.0.1:3742` and set your local PIN or password on first launch.
 
-For Event ID `100` boot logs, `HKLM` Registry edits, and system caches, run your terminal as **Administrator** (or register the scheduled task from **Boot & Modes**).
-"# AdminPanel_v2" 
+1. Open `http://127.0.0.1:3742` in your browser.
+2. Create your local PIN or password on first launch.
+3. For full access to Event ID `100` boot logs, `HKLM` Registry edits, and system caches, run your terminal as **Administrator** (or register the scheduled task from **Boot & Modes**).
+
+---
+
+## Security & Design Notes
+
+- **Localhost Only:** The Express server binds strictly to `127.0.0.1` and validates `Origin` / `Referer` headers alongside per-session CSRF tokens.
+- **No Sensitive Data Committed:** `data/`, `backups/`, `dist/`, and `node_modules/` are excluded via `.gitignore`.
