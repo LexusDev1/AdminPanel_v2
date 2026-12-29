@@ -1,0 +1,30 @@
+{
+    "name": "windows-admin-panel",
+    "version": "1.0.0",
+    "description": "Local-only Windows 10/11 admin panel for crash telemetry, startup/app control, cache cleanup with before/after storage tracking, and app locks.",
+    "main": "dist/server.js",
+    "private": true,
+    "scripts": {
+        "build": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && prettier --ignore-path .prettierignore --write dist public/js",
+        "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "start": "node dist/server.js",
+        "dev": "npm run build && node dist/server.js"
+    },
+    "dependencies": {
+        "chart.js": "^4.4.8",
+        "ejs": "^3.1.10",
+        "express": "^4.21.2"
+    },
+    "optionalDependencies": {
+        "better-sqlite3": "^11.10.0"
+    },
+    "devDependencies": {
+        "@types/ejs": "^3.1.5",
+        "@types/express": "^5.0.6",
+        "@types/node": "^26.6.12",
+        "prettier": "^3.10.3",
+        "typescript": "^7.1.2"
+    }
+}

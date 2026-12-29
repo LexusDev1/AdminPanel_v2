@@ -1,0 +1,387 @@
+<%- include('layout/header') %>
+
+    <div class="page-head">
+        <h1>Telemetry &amp; Problem Tracker</h1>
+        <div style="display:flex;gap:6px;">
+            <a class="btn btn-xs" href="/telemetry<%= showIgnored ? '' : '?ignored=1' %>">
+                <%= showIgnored ? 'Hide ignored' : 'Show ignored' %>
+            </a>
+            <button class="btn btn-xs" id="btn-manual-snap" type="button">Save 60s Snapshot</button>
+            <button class="btn btn-xs" id="btn-bat-refresh" type="button">Refresh Battery</button>
+            <a class="btn btn-xs" href="/telemetry">Reload</a>
+        </div>
+    </div>
+
+    <div class="stat-row">
+        <div class="stat-cell">
+            <div class="stat-label">CPU Usage</div>
+            <div class="stat-val">
+                <%= live.cpuPct %>%
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">CPU Clock</div>
+            <div class="stat-val">
+                <%= live.cpuClockMhz ? Math.round(live.cpuClockMhz) + ' MHz' : 'N/A' %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">Thermal Sensor</div>
+            <div class="stat-val">
+                <%= live.cpuTempC !==null ? live.cpuTempC + ' °C' : 'N/A' %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">RAM</div>
+            <div class="stat-val">
+                <%= live.ramPct %>% <span class="muted" style="font-size:11px;">(<%=
+                            Math.round(live.ramUsedMb/1024*10)/10 %>/<%= Math.round(live.ramTotalMb/1024*10)/10 %>
+                                GB)</span>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">Disk Queue</div>
+            <div class="stat-val">
+                <%= live.diskQueueLen !==null ? live.diskQueueLen : 'N/A' %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">Network RX / TX</div>
+            <div class="stat-val">
+                <%= live.netRxKbps !==null ? live.netRxKbps + ' / ' + live.netTxKbps + ' KB/s' : 'N/A' %>
+            </div>
+        </div>
+    </div>
+
+    <% if (live.noisyFlags && live.noisyFlags.length) { %>
+        <div class="notice notice-amber">
+            Background apps in top RAM right now: <span class="mono">
+                <%= live.noisyFlags.join(', ') %></span>
+  </div>
+<% } %>
+
+<div class="panel">
+  <div class="panel-head">
+    <span>Event Viewer Crashes, Hangs &amp; Resets (IDs 1000, 1002, 41, 4101 — last 14 days)</span>
+    <span class="muted mono"><%= events.items.length %> found</span>
+  </div>
+  <div class="panel-body">
+    <% if (events.error) { %>
+      <div class="notice notice-red"><%= events.error %></div>
+    <% } %>
+    <div class="toolbar">
+      <input type="text" class="filter-input" data-table="tbl-events" placeholder="Filter events... (press /)">
+      <div class="toolbar-right">
+        <button class="btn btn-xs" data-export="csv" data-table="tbl-events" data-filename="event-viewer-issues">Export CSV</button>
+        <button class="btn btn-xs" data-export="json" data-table="tbl-events" data-filename="event-viewer-issues">Export JSON</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="tbl-events">
+        <thead>
+          <tr>
+            <th data-sort>Time</th>
+            <th data-sort>Event ID</th>
+            <th data-sort>Type</th>
+            <th data-sort>Provider</th>
+            <th data-sort>Message</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% const evVisible = events.items.filter(i => showIgnored || !ignoredEvents.has(i.itemKey)); %>
+          <% if (!evVisible.length) { %>
+            <tr data-empty-row="1"><td colspan="6" class="muted">No matching Event Viewer entries found.</td></tr>
+          <% } %>
+          <% for (const item of evVisible) { const ign = ignoredEvents.has(item.itemKey); %>
+            <tr class="<%= ign ? ' is-ignored' : '' %>">
+                    <td class="mono" style="white-space:nowrap;">
+                        <%= item.time ? item.time.replace('T',' ').slice(0,19) : '' %></td>
+              <td class="mono"><span class="badge badge-red"><%= item.eventId %></span></td>
+              <td><%= item.category %></td>
+              <td class="mono"><%= item.provider %></td>
+              <td class="cell-wrap"><%= item.message %></td>
+              <td class="actions-cell">
+                <% if (ign) { %>
+                  <button class="btn btn-xs" data-unignore data-scope="event" data-key="<%= item.itemKey %>">Unignore</button>
+                <% } else { %>
+                  <button class="btn btn-xs" data-ignore data-scope="event" data-key="<%= item.itemKey %>" data-label="<%= item.category %> (#<%= item.eventId %>)">Ignore</button>
+                <% } %>
+              </td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="panel">
+    <div class="panel-head">
+      <span>Boot Times (Event ID 100)</span>
+      <span class="muted mono"><%= bootHistory.length %> recorded</span>
+    </div>
+    <div class="panel-body">
+      <% if (bootError) { %>
+        <div class="notice notice-amber"><%= bootError %></div>
+      <% } %>
+      <div class="table-wrap">
+        <table id="tbl-boot">
+          <thead>
+            <tr>
+              <th data-sort>Boot Time</th>
+              <th data-sort>Total</th>
+              <th data-sort>Main Path</th>
+              <th data-sort>Post-Boot</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (!bootHistory.length) { %>
+              <tr data-empty-row="1"><td colspan="4" class="muted">No Event ID 100 boot records yet.</td></tr>
+            <% } %>
+            <% for (const b of bootHistory) { %>
+              <tr>
+                <td class="mono"><%= String(b.boot_start_time).replace(' T',' ').slice(0,19) %></td>
+                <td class="mono" data-val="<%= b.boot_time_ms %>"><%= formatDurationMs(b.boot_time_ms) %></td>
+                <td class="mono" data-val="<%= b.main_path_ms %>"><%= formatDurationMs(b.main_path_ms) %></td>
+                <td class="mono" data-val="<%= b.post_boot_ms %>"><%= formatDurationMs(b.post_boot_ms) %></td>
+              </tr>
+            <% } %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <span>Battery Health History</span>
+      <span class="muted mono"><%= batteryHistory.length %> samples</span>
+    </div>
+    <div class="panel-body">
+      <div class="table-wrap">
+        <table id="tbl-battery">
+          <thead>
+            <tr>
+              <th data-sort>Recorded</th>
+              <th data-sort>Design mWh</th>
+              <th data-sort>Full mWh</th>
+              <th data-sort>Health %</th>
+              <th data-sort>Cycles</th>
+              <th data-sort>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% if (!batteryHistory.length) { %>
+              <tr data-empty-row="1"><td colspan="6" class="muted">No battery data recorded (desktop or unavailable).</td></tr>
+            <% } %>
+            <% for (const bt of batteryHistory) { %>
+              <tr>
+                <td class="mono"><%= bt.recorded_at %></td>
+                <td class="mono"><%= bt.design_capacity_mwh ?? ' N/A' %>
+                    </td>
+                    <td class="mono">
+                        <%= bt.full_charge_capacity_mwh ?? 'N/A' %>
+                    </td>
+                    <td
+                        class="mono <%= bt.health_pct >= 80 ? 'text-green' : (bt.health_pct >= 60 ? 'text-amber' : 'text-red') %>">
+                        <%= bt.health_pct !==null ? bt.health_pct + '%' : 'N/A' %>
+                    </td>
+                    <td class="mono">
+                        <%= bt.cycle_count ?? 'N/A' %>
+                    </td>
+                    <td class="mono muted">
+                        <%= bt.source %>
+                    </td>
+                    </tr>
+                    <% } %>
+                        </tbody>
+                        </table>
+        </div>
+        </div>
+        </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <span>Windows Error Reporting (WER Archive &amp; Queue)</span>
+                <span class="muted mono">
+                    <%= wer.items.length %> reports
+                </span>
+            </div>
+            <div class="panel-body">
+                <div class="toolbar">
+                    <input type="text" class="filter-input" data-table="tbl-wer" placeholder="Filter WER reports...">
+                    <div class="toolbar-right">
+                        <button class="btn btn-xs" data-export="csv" data-table="tbl-wer"
+                            data-filename="wer-reports">Export CSV</button>
+                        <button class="btn btn-xs" data-export="json" data-table="tbl-wer"
+                            data-filename="wer-reports">Export JSON</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table id="tbl-wer">
+                        <thead>
+                            <tr>
+                                <th data-sort>Time</th>
+                                <th data-sort>Bucket</th>
+                                <th data-sort>Event Type</th>
+                                <th data-sort>App</th>
+                                <th data-sort>Folder</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% const werVisible=wer.items.filter(i=> showIgnored || !ignoredWer.has(i.itemKey)); %>
+                                <% if (!werVisible.length) { %>
+                                    <tr data-empty-row="1">
+                                        <td colspan="6" class="muted">No WER reports found.</td>
+                                    </tr>
+                                    <% } %>
+                                        <% for (const w of werVisible) { %>
+                                            <tr>
+                                                <td class="mono">
+                                                    <%= w.time ? w.time.replace('T',' ').slice(0,19) : '' %></td>
+              <td><span class="badge"><%= w.bucket %></span></td>
+              <td class="mono"><%= w.eventType %></td>
+              <td><%= w.appName || ' -' %>
+                                                </td>
+                                                <td class="mono cell-wrap">
+                                                    <%= w.folder %>
+                                                </td>
+                                                <td class="actions-cell">
+                                                    <button class="btn btn-xs" data-ignore data-scope="wer"
+                                                        data-key="<%= w.itemKey %>"
+                                                        data-label="<%= w.appName || w.folder %>">Ignore</button>
+                                                </td>
+                                            </tr>
+                                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <span>Win32_ReliabilityRecords</span>
+                <span class="muted mono">
+                    <%= reliability.items.length %> records
+                </span>
+            </div>
+            <div class="panel-body">
+                <div class="table-wrap">
+                    <table id="tbl-rel">
+                        <thead>
+                            <tr>
+                                <th data-sort>Time</th>
+                                <th data-sort>Source</th>
+                                <th data-sort>Product</th>
+                                <th data-sort>ID</th>
+                                <th data-sort>Message</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% const relVisible=reliability.items.filter(i=> showIgnored || !ignoredRel.has(i.itemKey));
+                                %>
+                                <% if (!relVisible.length) { %>
+                                    <tr data-empty-row="1">
+                                        <td colspan="6" class="muted">No reliability errors found.</td>
+                                    </tr>
+                                    <% } %>
+                                        <% for (const r of relVisible) { %>
+                                            <tr>
+                                                <td class="mono">
+                                                    <%= r.time ? r.time.replace('T',' ').slice(0,19) : '' %></td>
+              <td><%= r.source %></td>
+              <td><%= r.product %></td>
+              <td class="mono"><%= r.eventId %></td>
+              <td class="cell-wrap"><%= r.message %></td>
+              <td class="actions-cell">
+                <button class="btn btn-xs" data-ignore data-scope="reliability" data-key="<%= r.itemKey %>" data-label="<%= r.product || r.source %>">Ignore</button>
+              </td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head">
+    <span>Saved Spike &amp; Manual Snapshots (60s RAM buffer written only on spike or request)</span>
+    <span class="muted mono"><%= snapshots.length %> saved</span>
+  </div>
+  <div class="panel-body">
+    <div class="table-wrap">
+      <table id="tbl-snaps">
+        <thead>
+          <tr>
+            <th data-sort>Time</th>
+            <th data-sort>Trigger</th>
+            <th data-sort>Detail</th>
+            <th data-sort>CPU %</th>
+            <th data-sort>RAM</th>
+            <th data-sort>Disk Q</th>
+            <th data-sort>Top Processes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!snapshots.length) { %>
+            <tr data-empty-row="1"><td colspan="7" class="muted">No abnormal spikes logged yet. Watcher keeps the last 60s in RAM only.</td></tr>
+          <% } %>
+          <% for (const s of snapshots) { let tp = []; try { tp = JSON.parse(s.top_processes_json || ' []'); } catch {}
+                                                        %>
+                                            <tr>
+                                                <td class="mono">
+                                                    <%= s.ts %>
+                                                </td>
+                                                <td><span
+                                                        class="badge <%= s.trigger_type === 'manual' ? '' : 'badge-amber' %>">
+                                                        <%= s.trigger_type %>
+                                                    </span></td>
+                                                <td>
+                                                    <%= s.trigger_detail || '' %>
+                                                </td>
+                                                <td class="mono">
+                                                    <%= s.cpu_pct %>%
+                                                </td>
+                                                <td class="mono">
+                                                    <%= Math.round(s.ram_used_mb || 0) %> MB
+                                                </td>
+                                                <td class="mono">
+                                                    <%= s.disk_queue_len ?? 'N/A' %>
+                                                </td>
+                                                <td class="mono cell-wrap">
+                                                    <%= tp.slice(0,3).map(p=> p.name + '(' + p.ramMb + 'M)').join(', ')
+                                                        %>
+                                                </td>
+                                            </tr>
+                                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            document.getElementById('btn-manual-snap')?.addEventListener('click', async () => {
+                try {
+                    await window.apiPost('/api/telemetry/snapshot', { note: 'Manual snapshot from Telemetry page' });
+                    window.showToast('Saved current 60s snapshot to SQLite.', 'green');
+                    setTimeout(() => location.reload(), 400);
+                } catch (e) { window.showToast(e.message, 'red'); }
+            });
+            document.getElementById('btn-bat-refresh')?.addEventListener('click', async () => {
+                try {
+                    const b = await window.apiPost('/api/telemetry/battery-refresh', {});
+                    window.showToast(b.ok ? `Battery refreshed: ${b.healthPct ?? 'N/A'}% health` : (b.error || 'No battery'), b.ok ? 'green' : 'amber');
+                    if (b.ok) setTimeout(() => location.reload(), 500);
+                } catch (e) { window.showToast(e.message, 'red'); }
+            });
+        </script>
+
+        <%- include('layout/footer') %>

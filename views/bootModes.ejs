@@ -1,0 +1,116 @@
+<%- include('layout/header') %>
+
+    <div class="page-head">
+        <h1>Boot Auto-Start &amp; Quick Modes</h1>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>Auto-Start Admin Panel at Windows Boot (Task Scheduler)</span></div>
+        <div class="panel-body">
+            <div class="stat-row">
+                <div class="stat-cell">
+                    <div class="stat-label">Task Name</div>
+                    <div class="stat-val">
+                        <%= bootTask.name %>
+                    </div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Registered</div>
+                    <div class="stat-val <%= bootTask.registered ? 'text-green' : 'muted' %>">
+                        <%= bootTask.registered ? 'YES' : 'NO' %>
+                    </div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">State</div>
+                    <div class="stat-val">
+                        <%= bootTask.state || 'N/A' %>
+                    </div>
+                </div>
+                <div class="stat-cell">
+                    <div class="stat-label">Run Level</div>
+                    <div class="stat-val">
+                        <%= bootTask.runLevel || 'N/A' %>
+                    </div>
+                </div>
+            </div>
+            <% if (!isAdmin) { %>
+                <div class="notice notice-amber">
+                    Server is running as <strong>USER (NO ADMIN)</strong>. Clicking <strong>Install Boot Task</strong>
+                    or <strong>Remove Boot Task</strong> will pop a Windows UAC prompt so you can approve registering
+                    the Highest-privilege task.
+                </div>
+                <% } %>
+                    <% if (bootTask.error) { %>
+                        <div class="notice notice-amber">
+                            <%= bootTask.error %>
+                        </div>
+                        <% } %>
+                            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                                <select id="boot-trigger">
+                                    <option value="AtLogOn" <%=bootTriggerDefault==='AtLogOn' ? 'selected' : '' %>>At
+                                        Logon (recommended — sees user %TEMP% &amp; HKCU)</option>
+                                    <option value="AtStartup" <%=bootTriggerDefault==='AtStartup' ? 'selected' : '' %>
+                                        >At Startup (before sign-in)</option>
+                                </select>
+                                <button type="button" class="btn btn-green" id="btn-boot-install">Install Boot
+                                    Task</button>
+                                <button type="button" class="btn btn-red" data-preview data-title="Remove Boot Task"
+                                    data-section="boot_task" data-action="uninstall" data-target="<%= bootTask.name %>"
+                                    data-payload="{}">Remove Boot Task</button>
+                            </div>
+                            <p class="muted" style="margin:8px 0 0;">
+                                Scripts prepared in <span class="mono">scripts/install-boot-task.ps1</span>, <span
+                                    class="mono">scripts/uninstall-boot-task.ps1</span>, and <span
+                                    class="mono">scripts/start-hidden.vbs</span>. Nothing is registered until you
+                                approve and run it.
+                            </p>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>One-Click Quick Modes</span></div>
+        <div class="panel-body">
+            <div class="grid-2">
+                <% for (const m of modes) { %>
+                    <div class="panel" style="margin-bottom:0;">
+                        <div class="panel-head">
+                            <span>
+                                <%= m.name %>
+                            </span>
+                            <button type="button" class="btn btn-xs btn-amber" data-preview
+                                data-title="Run Mode: <%= m.name %>" data-section="quick_mode" data-action="run"
+                                data-target="<%= m.name %>" data-payload='<%= JSON.stringify({ id: m.id }) %>'>Run
+                                Mode</button>
+                        </div>
+                        <div class="panel-body">
+                            <p class="muted" style="margin-top:0;">
+                                <%= m.description %>
+                            </p>
+                            <ul style="margin:0;padding-left:18px;">
+                                <% for (const a of m.actions) { %>
+                                    <li>
+                                        <%= a.label || a.type %>
+                                    </li>
+                                    <% } %>
+                            </ul>
+                        </div>
+                    </div>
+                    <% } %>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('btn-boot-install')?.addEventListener('click', () => {
+            const trigger = document.getElementById('boot-trigger').value;
+            window.openActionPreview({
+                title: `Install Boot Task (${trigger})`,
+                section: 'boot_task',
+                action: 'install',
+                target: trigger,
+                payload: { trigger }
+            });
+        });
+    </script>
+
+    <%- include('layout/footer') %>

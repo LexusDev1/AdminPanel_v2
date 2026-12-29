@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="<%= theme %>">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<%= csrfToken %>">
+    <title>
+        <%= title %> — Windows Admin Panel
+    </title>
+    <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
+    <link rel="shortcut icon" type="image/x-icon" href="/favicon.ico?v=2">
+    <link rel="stylesheet" href="/css/app.css">
+</head>
+
+<body>
+    <header class="status-bar">
+        <div class="status-metrics">
+            <span id="sb-cpu">CPU <%= live.cpuPct %>%</span>
+            <span class="status-sep">|</span>
+            <span id="sb-ram">RAM <%= live.ramPct %>%</span>
+            <span class="status-sep">|</span>
+            <span id="sb-disk">C: <%= live.driveCFreeBytes !==null ? formatBytes(live.driveCFreeBytes) : 'N/A' %></span>
+            <span class="status-sep">|</span>
+            <span id="sb-bat">BAT <%= live.batteryHealthPct !==null ? live.batteryHealthPct + '%' :
+                    (live.batteryChargePct !==null ? live.batteryChargePct + '% chg' : 'N/A' ) %></span>
+            <span class="status-sep">|</span>
+            <span id="sb-plan">Plan: <%= live.powerPlanName || 'Unknown' %></span>
+            <span class="status-sep">|</span>
+            <% if (isAdmin) { %>
+                <span class="badge badge-green">ADMIN</span>
+                <% } else { %>
+                    <span class="badge badge-amber">USER (NO ADMIN)</span>
+                    <% } %>
+        </div>
+        <div class="status-actions">
+            <button id="dry-run-toggle" type="button" data-enabled="<%= dryRun ? '1' : '0' %>"
+                class="btn btn-xs <%= dryRun ? 'btn-amber' : 'btn-red' %>">Dry-Run: <%= dryRun ? 'ON' : 'OFF' %>
+                    </button>
+            <a href="/logout" class="btn btn-xs">Lock</a>
+        </div>
+    </header>
+
+    <nav class="nav-bar">
+        <a class="nav-link <%= currentPath.startsWith('/telemetry') ? 'active' : '' %>" href="/telemetry">Telemetry</a>
+        <a class="nav-link <%= currentPath.startsWith('/programs') ? 'active' : '' %>" href="/programs">Programs</a>
+        <a class="nav-link <%= currentPath.startsWith('/caches') ? 'active' : '' %>" href="/caches">Caches</a>
+        <a class="nav-link <%= currentPath.startsWith('/app-locks') ? 'active' : '' %>" href="/app-locks">App Locks</a>
+        <a class="nav-link <%= currentPath.startsWith('/boot-modes') ? 'active' : '' %>" href="/boot-modes">Boot &amp;
+            Modes</a>
+        <a class="nav-link <%= currentPath.startsWith('/history') ? 'active' : '' %>" href="/history">History</a>
+        <a class="nav-link <%= currentPath.startsWith('/settings') ? 'active' : '' %>" href="/settings">Settings</a>
+    </nav>
+
+    <main class="page-wrap">

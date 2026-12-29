@@ -1,0 +1,147 @@
+<%- include('layout/header') %>
+
+<div class="page-head"><h1>History, Backups &amp; Saved Snippets</h1></div>
+
+<div class="panel">
+  <div class="panel-head">
+    <span>Action History (Commands &amp; Dry-Run Log)</span>
+    <span class="muted mono"><%= history.length %> entries</span>
+  </div>
+  <div class="panel-body">
+    <div class="toolbar">
+      <input type="text" class="filter-input" data-table="tbl-history" placeholder="Filter history... (press /)">
+      <div class="toolbar-right">
+        <button class="btn btn-xs" data-export="csv" data-table="tbl-history" data-filename="action-history">Export CSV</button>
+        <button class="btn btn-xs" data-export="json" data-table="tbl-history" data-filename="action-history">Export JSON</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="tbl-history">
+        <thead>
+          <tr>
+            <th data-sort>Time</th>
+            <th data-sort>Section</th>
+            <th data-sort>Action</th>
+            <th data-sort>Status</th>
+            <th data-sort>Commands</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (!history.length) { %>
+            <tr data-empty-row="1"><td colspan="5" class="muted">No actions logged yet. Try clicking any Preview button and pressing "Log Dry-Run".</td></tr>
+          <% } %>
+          <% for (const h of history) { let cmds = []; try { cmds = JSON.parse(h.commands_json || '[]'); } catch {} %>
+            <tr>
+              <td class="mono" style="white-space:nowrap;"><%= h.ts %></td>
+              <td class="mono"><%= h.section %></td>
+              <td><%= h.action %><% if (h.target) { %>: <span class="mono muted"><%= h.target %></span><% } %></td>
+              <td>
+                <span class="badge <%= h.status === 'ok' ? 'badge-green' : (h.status === 'dry_run' ? 'badge-amber' : 'badge-red') %>"><%= h.status %></span>
+              </td>
+              <td class="mono cell-wrap"><%= cmds.join(' ; ') %></td>
+            </tr>
+          <% } %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><span>Saved Snippets Drawer (PowerShell / CMD One-Liners)</span></div>
+  <div class="panel-body">
+    <form id="snippet-form" style="margin-bottom:12px;">
+      <div class="grid-2">
+        <div class="form-row">
+          <label for="snip-title">Title</label>
+          <input id="snip-title" type="text" placeholder="e.g. Check Disk SMART Status" required>
+        </div>
+        <div class="form-row">
+          <label for="snip-shell">Shell</label>
+          <select id="snip-shell">
+            <option value="powershell">PowerShell</option>
+            <option value="cmd">Command Prompt (CMD)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <label for="snip-cmd">Command</label>
+        <textarea id="snip-cmd" rows="2" class="mono" placeholder="Get-PhysicalDisk | Select FriendlyName, HealthStatus" required></textarea>
+      </div>
+      <button type="submit" class="btn btn-green btn-xs">Save Snippet</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr><th>Title</th><th>Shell</th><th>Command</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        <% for (const s of snippets) { %>
+          <tr>
+            <td><%= s.title %></td>
+            <td class="mono"><%= s.shell %></td>
+            <td class="mono cell-wrap"><%= s.command_text %></td>
+            <td class="actions-cell">
+              <button class="btn btn-xs btn-green" data-preview data-title="Run Snippet: <%= s.title %>" data-section="snippet" data-action="run" data-target="<%= s.title %>" data-payload='<%= JSON.stringify({ id: s.id }) %>'>Run</button>
+              <button class="btn btn-xs btn-red" data-del-snip="<%= s.id %>">Delete</button>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="panel-head"><span>Automatic Backups (.reg Exports &amp; Restore Points)</span></div>
+  <div class="panel-body">
+    <table>
+      <thead>
+        <tr><th>Time</th><th>Type</th><th>Target</th><th>File</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        <% if (!backups.length) { %>
+          <tr data-empty-row="1"><td colspan="5" class="muted">No backups yet (created automatically before Registry edits or batch system uninstalls).</td></tr>
+        <% } %>
+        <% for (const b of backups) { %>
+          <tr>
+            <td class="mono"><%= b.ts %></td>
+            <td><span class="badge"><%= b.backup_type %></span></td>
+            <td class="mono"><%= b.target %></td>
+            <td class="mono cell-wrap"><%= b.file_path || '(Windows Restore Point)' %></td>
+            <td class="actions-cell">
+              <% if (b.backup_type === 'registry' && b.file_path) { %>
+                <button class="btn btn-xs btn-amber" data-preview data-title="Restore Registry Backup" data-section="backup" data-action="restore" data-target="<%= b.target %>" data-payload='<%= JSON.stringify({ id: b.id }) %>'>Restore</button>
+              <% } %>
+            </td>
+          </tr>
+        <% } %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  document.getElementById('snippet-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await window.apiPost('/api/snippets', {
+        title: document.getElementById('snip-title').value,
+        shell: document.getElementById('snip-shell').value,
+        commandText: document.getElementById('snip-cmd').value,
+        isDestructive: false
+      });
+      location.reload();
+    } catch (err) { window.showToast(err.message, 'red'); }
+  });
+  document.querySelectorAll('[data-del-snip]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await window.apiPost('/api/snippets/delete', { id: Number(btn.dataset.delSnip) });
+        location.reload();
+      } catch (err) { window.showToast(err.message, 'red'); }
+    });
+  });
+</script>
+
+<%- include('layout/footer') %>

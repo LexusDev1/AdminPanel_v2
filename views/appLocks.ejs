@@ -1,0 +1,150 @@
+<%- include('layout/header') %>
+
+    <div class="page-head">
+        <h1>App Password Locks (UAC &amp; Gatekeeper)</h1>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>Trade-Off Comparison (Choose the Right Method)</span></div>
+        <div class="panel-body">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Method</th>
+                        <th>How It Works</th>
+                        <th>Pros</th>
+                        <th>Limits / Trade-offs</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="badge badge-green">A. UAC Elevation</span></td>
+                        <td class="mono">AppCompatFlags\Layers = ~ RUNASADMIN</td>
+                        <td>Native Windows feature, no scripts, zero Defender false positives, easy undo.</td>
+                        <td>On an <strong>Admin account</strong> with default UAC, Windows asks <strong>Yes/No</strong>
+                            instead of a password unless global policy <span
+                                class="mono">ConsentPromptBehaviorAdmin=1</span> is set. Applies per full <span
+                                class="mono">.exe</span> path. <strong>Blocked on multi-process browsers/apps</strong>
+                            (Chrome, Edge, Brave, Discord, VS Code) because forced elevation crashes tab subprocesses.</td>
+                    </tr>
+                    <tr>
+                        <td><span class="badge badge-amber">B. IFEO Gatekeeper</span></td>
+                        <td class="mono">IFEO\&lt;app.exe&gt;\Debugger</td>
+                        <td>Real PIN/password check against SQLite even on an Admin account without changing global UAC
+                            policy.</td>
+                        <td>Matches by <strong>filename only</strong> (conflicts with Hard App Blocker on the same <span
+                                class="mono">.exe</span>). Automatically bypasses <span class="mono">--type=</span> child
+                            tab/GPU/worker subprocesses and launches via Win32 <span class="mono">DEBUG_ONLY_THIS_PROCESS</span>
+                            + detach (no Registry race condition). Defender may occasionally warn on P/Invoke; Admin can
+                            bypass via Regedit.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>Add or Remove an App Lock</span></div>
+        <div class="panel-body">
+            <div class="grid-2">
+                <div class="form-row">
+                    <label for="lock-exe">Executable Filename</label>
+                    <input id="lock-exe" type="text" class="mono" placeholder="e.g. discord.exe">
+                </div>
+                <div class="form-row">
+                    <label for="lock-method">Lock Method</label>
+                    <select id="lock-method">
+                        <option value="uac">Method A — UAC Elevation (~ RUNASADMIN)</option>
+                        <option value="ifeo_gatekeeper">Method B — IFEO Gatekeeper Script</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <label for="lock-path">Full .exe Path (required for Method A)</label>
+                <input id="lock-path" type="text" class="mono"
+                    placeholder="e.g. C:\Users\You\AppData\Local\Discord\app-1.0\Discord.exe">
+            </div>
+            <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-amber" id="btn-lock-enable">Enable Lock</button>
+                <button type="button" class="btn btn-green" id="btn-lock-disable">Remove Lock</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>Configured App Locks</span></div>
+        <div class="panel-body">
+            <table>
+                <thead>
+                    <tr>
+                        <th>EXE</th>
+                        <th>Method</th>
+                        <th>Full Path</th>
+                        <th>Saved</th>
+                        <th>Live Registry</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <% if (!locks.length) { %>
+                        <tr data-empty-row="1">
+                            <td colspan="6" class="muted">No app locks configured yet.</td>
+                        </tr>
+                        <% } %>
+                            <% for (const l of locks) { %>
+                                <tr>
+                                    <td class="mono">
+                                        <%= l.exe_name %>
+                                    </td>
+                                    <td>
+                                        <%= l.lock_method %>
+                                    </td>
+                                    <td class="mono cell-wrap">
+                                        <%= l.exe_full_path || '(filename-wide)' %>
+                                    </td>
+                                    <td><span class="badge <%= l.enabled ? 'badge-amber' : '' %>">
+                                            <%= l.enabled ? 'ON' : 'OFF' %>
+                                        </span></td>
+                                    <td>
+                                        <% if (l.liveExists) { %>
+                                            <span class="badge <%= l.matchesExpected ? 'badge-green' : 'badge-red' %>"
+                                                title="<%= l.liveValue || '' %>">SET</span>
+                                            <% } else { %>
+                                                <span class="badge <%= l.matchesExpected ? '' : 'badge-red' %>">NOT
+                                                    SET</span>
+                                                <% } %>
+                                    </td>
+                                    <td class="actions-cell">
+                                        <button type="button"
+                                            class="btn btn-xs <%= l.enabled ? 'btn-green' : 'btn-amber' %>" data-preview
+                                            data-title="<%= l.enabled ? 'Remove' : 'Enable' %> Lock: <%= l.exe_name %>"
+                                            data-section="lock" data-action="app_lock" data-target="<%= l.exe_name %>"
+                                            data-payload='<%= JSON.stringify({ exeName: l.exe_name, exeFullPath: l.exe_full_path, method: l.lock_method || "uac", enable: !l.enabled }) %>'>
+                                            <%= l.enabled ? 'Remove' : 'Enable' %>
+                                        </button>
+                                    </td>
+                                </tr>
+                                <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        function previewLock(enable) {
+            const exeName = document.getElementById('lock-exe').value.trim();
+            const exeFullPath = document.getElementById('lock-path').value.trim();
+            const method = document.getElementById('lock-method').value;
+            window.openActionPreview({
+                title: `${enable ? 'Enable' : 'Remove'} App Lock (${method}): ${exeName}`,
+                section: 'lock',
+                action: 'app_lock',
+                target: exeName,
+                payload: { exeName, exeFullPath, method, enable }
+            });
+        }
+        document.getElementById('btn-lock-enable')?.addEventListener('click', () => previewLock(true));
+        document.getElementById('btn-lock-disable')?.addEventListener('click', () => previewLock(false));
+    </script>
+
+    <%- include('layout/footer') %>

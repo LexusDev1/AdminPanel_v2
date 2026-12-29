@@ -1,0 +1,12 @@
+node_modules/
+data/
+backups/
+public/vendor/
+package-lock.json
+views/
+*.ejs
+*.ps1
+*.vbs
+*.sql
+*.txt
+*.log

@@ -1,0 +1,130 @@
+<%- include('layout/header') %>
+
+    <div class="page-head">
+        <h1>Settings &amp; Global Ignore List</h1>
+    </div>
+
+    <div class="grid-2">
+        <div class="panel">
+            <div class="panel-head"><span>Appearance &amp; System Info</span></div>
+            <div class="panel-body">
+                <div class="form-row">
+                    <label for="theme-select">Theme</label>
+                    <select id="theme-select">
+                        <option value="dark" <%=theme==='dark' ? 'selected' : '' %>>Neutral Dark Gray</option>
+                        <option value="light" <%=theme==='light' ? 'selected' : '' %>>Off-White</option>
+                    </select>
+                </div>
+                <div class="mono muted" style="font-size:11.5px;margin-top:10px;">
+                    SQLite Driver: <%= dbDriver %><br>
+                        Bound Address: 127.0.0.1:<%= settings.port || 3742 %><br>
+                            Login Kind: <%= settings.auth_kind || 'password' %>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head"><span>Background Watcher Spike Thresholds</span></div>
+            <div class="panel-body">
+                <form id="watcher-form">
+                    <div class="grid-2">
+                        <div class="form-row">
+                            <label>Interval (ms, 2000–10000)</label>
+                            <input id="w-int" type="number" value="<%= settings.watcher_interval_ms || 4000 %>">
+                        </div>
+                        <div class="form-row">
+                            <label>CPU Spike (%)</label>
+                            <input id="w-cpu" type="number" value="<%= settings.watcher_cpu_threshold || 85 %>">
+                        </div>
+                        <div class="form-row">
+                            <label>RAM High (%)</label>
+                            <input id="w-ram" type="number" value="<%= settings.watcher_ram_threshold || 88 %>">
+                        </div>
+                        <div class="form-row">
+                            <label>Disk Queue Length</label>
+                            <input id="w-dq" type="number" value="<%= settings.watcher_disk_queue_threshold || 4 %>">
+                        </div>
+                        <div class="form-row">
+                            <label>Network RX Spike (KB/s)</label>
+                            <input id="w-net" type="number" value="<%= settings.watcher_net_kbps_threshold || 15000 %>">
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-green btn-xs">Save Thresholds</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <span>Global Ignore List</span>
+            <span class="muted mono">
+                <%= ignoreList.length %> ignored items
+            </span>
+        </div>
+        <div class="panel-body">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Scope</th>
+                            <th>Label</th>
+                            <th>Item Key</th>
+                            <th>Added</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% if (!ignoreList.length) { %>
+                            <tr data-empty-row="1">
+                                <td colspan="5" class="muted">Nothing ignored yet.</td>
+                            </tr>
+                            <% } %>
+                                <% for (const ig of ignoreList) { %>
+                                    <tr>
+                                        <td><span class="badge">
+                                                <%= ig.scope %>
+                                            </span></td>
+                                        <td>
+                                            <%= ig.label %>
+                                        </td>
+                                        <td class="mono cell-wrap">
+                                            <%= ig.item_key %>
+                                        </td>
+                                        <td class="mono">
+                                            <%= ig.created_at %>
+                                        </td>
+                                        <td><button class="btn btn-xs btn-green" data-unignore
+                                                data-id="<%= ig.id %>">Restore</button></td>
+                                    </tr>
+                                    <% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('theme-select')?.addEventListener('change', async (e) => {
+            try {
+                const res = await window.apiPost('/api/settings/theme', { theme: e.target.value });
+                document.documentElement.setAttribute('data-theme', res.theme);
+                window.showToast('Theme saved.', 'green');
+            } catch (err) { window.showToast(err.message, 'red'); }
+        });
+        document.getElementById('watcher-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const res = await window.apiPost('/api/settings/watcher', {
+                    intervalMs: Number(document.getElementById('w-int').value),
+                    cpuThreshold: Number(document.getElementById('w-cpu').value),
+                    ramThreshold: Number(document.getElementById('w-ram').value),
+                    diskQueueThreshold: Number(document.getElementById('w-dq').value),
+                    netKbpsThreshold: Number(document.getElementById('w-net').value)
+                });
+                window.showToast(res.message || 'Saved.', 'green');
+            } catch (err) { window.showToast(err.message, 'red'); }
+        });
+    </script>
+
+    <%- include('layout/footer') %>

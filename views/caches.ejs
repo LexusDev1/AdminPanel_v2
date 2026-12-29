@@ -1,0 +1,199 @@
+<%- include('layout/header') %>
+
+    <div class="page-head">
+        <h1>Cache Search, Chart &amp; Storage Before / After</h1>
+        <div style="display:flex;gap:8px;align-items:center;">
+            <label style="font-size:12px;display:flex;align-items:center;gap:5px;">
+                <input type="checkbox" id="skip-24h-toggle" <%=skipRecent24h ? 'checked' : '' %>>
+                Skip files modified in last 24h
+            </label>
+            <a class="btn btn-xs" href="/caches">Rescan</a>
+        </div>
+    </div>
+
+    <div class="stat-row">
+        <div class="stat-cell">
+            <div class="stat-label">Drive C: Free Space</div>
+            <div class="stat-val">
+                <%= scan.drive.freeBytes !==null ? formatBytes(scan.drive.freeBytes) : 'N/A' %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">Total Cleanable Found</div>
+            <div class="stat-val text-amber">
+                <%= formatBytes(scan.totalCleanableBytes) %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">Safe Category</div>
+            <div class="stat-val text-green">
+                <%= formatBytes(scan.categoryTotals['Safe'] || 0) %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">Gaming &amp; Dev</div>
+            <div class="stat-val text-amber">
+                <%= formatBytes(scan.categoryTotals['Gaming & Dev'] || 0) %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">System Category</div>
+            <div class="stat-val text-red">
+                <%= formatBytes(scan.categoryTotals['System'] || 0) %>
+            </div>
+        </div>
+        <div class="stat-cell">
+            <div class="stat-label">All-Time Space Freed</div>
+            <div class="stat-val text-green">
+                <%= formatBytes(summary.allTimeFreed) %>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>Cache Size Breakdown by Category (MB)</span></div>
+        <div class="panel-body">
+            <div class="chart-box">
+                <canvas id="cache-chart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head">
+            <span>Detected Cache Folders</span>
+            <button type="button" id="cache-preview-clean" class="btn btn-xs btn-amber">Clean Selected Caches</button>
+        </div>
+        <div class="panel-body">
+            <div class="toolbar">
+                <input type="text" class="filter-input" data-table="tbl-caches"
+                    placeholder="Filter caches... (press /)">
+                <div class="toolbar-right">
+                    <button class="btn btn-xs" data-export="csv" data-table="tbl-caches"
+                        data-filename="cache-scan">Export CSV</button>
+                    <button class="btn btn-xs" data-export="json" data-table="tbl-caches"
+                        data-filename="cache-scan">Export JSON</button>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table id="tbl-caches">
+                    <thead>
+                        <tr>
+                            <th style="width:28px;"><input type="checkbox" id="cache-select-all" title="Select all">
+                            </th>
+                            <th data-sort>Category</th>
+                            <th data-sort>Cache Name</th>
+                            <th data-sort>Cleanable</th>
+                            <th data-sort>Total</th>
+                            <th data-sort>Files</th>
+                            <th data-sort>Skipped (24h)</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% const visible=scan.items.filter(i=> showIgnored || !ignoredCaches.has(i.itemKey)); %>
+                            <% for (const c of visible) { %>
+                                <tr>
+                                    <td><input type="checkbox" class="cache-row-cb" value="<%= c.id %>"
+                                            <%=(c.category==='Safe' && c.cleanableBytes> 0) ? 'checked' : '' %>></td>
+                                    <td>
+                                        <span
+                                            class="badge <%= c.category === 'Safe' ? 'badge-green' : (c.category === 'System' ? 'badge-red' : 'badge-amber') %>">
+                                            <%= c.category %>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div>
+                                            <%= c.label %>
+                                                <% if (c.requiresAdmin) { %><span class="badge badge-amber">ADMIN</span>
+                                                    <% } %>
+                                        </div>
+                                        <div class="muted mono" style="font-size:11px;">
+                                            <%= c.paths.join('; ') || ' Not detected on this PC' %>
+                                        </div>
+                                    </td>
+                                    <td class="mono" data-val="<%= c.cleanableBytes %>">
+                                        <%= formatBytes(c.cleanableBytes) %>
+                                    </td>
+                                    <td class="mono muted" data-val="<%= c.totalBytes %>">
+                                        <%= formatBytes(c.totalBytes) %>
+                                    </td>
+                                    <td class="mono" data-val="<%= c.totalFiles %>">
+                                        <%= c.totalFiles %>
+                                            <%= c.truncated ? '+' : '' %>
+                                    </td>
+                                    <td class="mono muted" data-val="<%= c.recentBytes %>">
+                                        <%= c.recentFiles %> (<%= formatBytes(c.recentBytes) %>)
+                                    </td>
+                                    <td class="actions-cell">
+                                        <button class="btn btn-xs" data-ignore data-scope="cache"
+                                            data-key="<%= c.itemKey %>" data-label="<%= c.label %>">Ignore</button>
+                                    </td>
+                                </tr>
+                                <% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-head"><span>Before &amp; After Storage History</span></div>
+        <div class="panel-body">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Drive</th>
+                            <th>Before Free</th>
+                            <th>After Free</th>
+                            <th>Freed Delta</th>
+                            <th>Files Deleted</th>
+                            <th>Skipped Locked</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <% if (!summary.runs.length) { %>
+                            <tr data-empty-row="1">
+                                <td colspan="7" class="muted">No cleanup runs recorded yet.</td>
+                            </tr>
+                            <% } %>
+                                <% for (const r of summary.runs) { %>
+                                    <tr>
+                                        <td class="mono">
+                                            <%= r.started_at %>
+                                        </td>
+                                        <td class="mono">
+                                            <%= r.drive_letter %>
+                                        </td>
+                                        <td class="mono">
+                                            <%= r.bytes_before !==null ? formatBytes(r.bytes_before) : '-' %>
+                                        </td>
+                                        <td class="mono">
+                                            <%= r.bytes_after !==null ? formatBytes(r.bytes_after) : '-' %>
+                                        </td>
+                                        <td class="mono text-green">
+                                            <%= r.bytes_freed !==null ? formatBytes(r.bytes_freed) : '-' %>
+                                        </td>
+                                        <td class="mono">
+                                            <%= r.files_deleted %>
+                                        </td>
+                                        <td class="mono">
+                                            <%= r.files_skipped_locked %>
+                                        </td>
+                                    </tr>
+                                    <% } %>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.CACHE_CHART_DATA = <% - JSON.stringify(scan.categoryTotals) %>;
+    </script>
+    <script src="/vendor/chart.umd.min.js"></script>
+    <script src="/js/caches.js"></script>
+
+    <%- include('layout/footer') %>

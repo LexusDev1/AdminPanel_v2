@@ -1,0 +1,460 @@
+<%- include('layout/header') %>
+
+    <div class="page-head">
+        <h1>Total Program Control</h1>
+        <a class="btn btn-xs" href="/programs?tab=<%= tab %><%= showIgnored ? '' : '&ignored=1' %>">
+            <%= showIgnored ? 'Hide ignored' : 'Show ignored' %>
+        </a>
+    </div>
+
+    <div class="tabs">
+        <a class="tab-link <%= tab === 'startup' ? 'active' : '' %>" href="/programs?tab=startup">Startup (4
+            Sources)</a>
+        <a class="tab-link <%= tab === 'uninstall' ? 'active' : '' %>" href="/programs?tab=uninstall">Desktop Apps</a>
+        <a class="tab-link <%= tab === 'appx' ? 'active' : '' %>" href="/programs?tab=appx">Store / Appx Packages</a>
+        <a class="tab-link <%= tab === 'blocker' ? 'active' : '' %>" href="/programs?tab=blocker">Hard App Blocker
+            (IFEO)</a>
+        <a class="tab-link <%= tab === 'processes' ? 'active' : '' %>" href="/programs?tab=processes">Processes &amp;
+            Power Plans</a>
+    </div>
+
+    <% if (tab==='startup' ) { %>
+        <div class="panel">
+            <div class="panel-head">
+                <span>Unified Startup Manager (Registry Run, Folders, Tasks, Non-MS Services)</span>
+                <span class="muted mono">
+                    <%= startupItems.length %> items
+                </span>
+            </div>
+            <div class="panel-body">
+                <div class="toolbar">
+                    <input type="text" class="filter-input" data-table="tbl-startup"
+                        placeholder="Filter startup items... (press /)">
+                    <div class="toolbar-right">
+                        <button class="btn btn-xs" data-export="csv" data-table="tbl-startup"
+                            data-filename="startup-items">Export CSV</button>
+                        <button class="btn btn-xs" data-export="json" data-table="tbl-startup"
+                            data-filename="startup-items">Export JSON</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table id="tbl-startup">
+                        <thead>
+                            <tr>
+                                <th data-sort>Source</th>
+                                <th data-sort>Name</th>
+                                <th data-sort>State</th>
+                                <th data-sort>Command / Path</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% const list=startupItems.filter(i=> showIgnored || !ignoredStartup.has(i.itemKey)); %>
+                                <% if (!list.length) { %>
+                                    <tr data-empty-row="1">
+                                        <td colspan="5" class="muted">No startup items found.</td>
+                                    </tr>
+                                    <% } %>
+                                        <% for (const item of list) { %>
+                                            <tr>
+                                                <td><span class="badge">
+                                                        <%= item.sourceLabel %>
+                                                    </span></td>
+                                                <td>
+                                                    <%= item.name %>
+                                                </td>
+                                                <td><span
+                                                        class="badge <%= item.enabled ? 'badge-green' : 'badge-amber' %>">
+                                                        <%= item.enabled ? 'Enabled' : 'Disabled' %>
+                                                    </span></td>
+                                                <td class="mono cell-wrap">
+                                                    <%= item.command %>
+                                                </td>
+                                                <td class="actions-cell">
+                                                    <button class="btn btn-xs" data-preview
+                                                        data-title="Startup Toggle: <%= item.name %>"
+                                                        data-section="startup" data-action="toggle"
+                                                        data-target="<%= item.name %>"
+                                                        data-payload='<%= JSON.stringify({ itemKey: item.itemKey, sourceType: item.sourceType, name: item.name, location: item.location, serviceName: item.serviceName, command: item.command, regType: item.regType, startMode: item.startMode, enable: !item.enabled }) %>'>
+                                                        <%= item.enabled ? 'Disable' : 'Enable' %>
+                                                    </button>
+                                                    <button class="btn btn-xs" data-ignore data-scope="startup"
+                                                        data-key="<%= item.itemKey %>"
+                                                        data-label="<%= item.name %>">Ignore</button>
+                                                </td>
+                                            </tr>
+                                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <% } %>
+
+            <% if (tab==='uninstall' ) { %>
+                <div class="panel">
+                    <div class="panel-head">
+                        <span>Installed Desktop Programs</span>
+                        <span class="muted mono">
+                            <%= programs.items.length %> found
+                        </span>
+                    </div>
+                    <div class="panel-body">
+                        <% if (programs.error) { %>
+                            <div class="notice notice-red">
+                                <%= programs.error %>
+                            </div>
+                            <% } %>
+                                <div class="toolbar">
+                                    <input type="text" class="filter-input" data-table="tbl-programs"
+                                        placeholder="Filter programs... (press /)">
+                                    <div class="toolbar-right">
+                                        <button class="btn btn-xs" data-export="csv" data-table="tbl-programs"
+                                            data-filename="installed-programs">Export CSV</button>
+                                        <button class="btn btn-xs" data-export="json" data-table="tbl-programs"
+                                            data-filename="installed-programs">Export JSON</button>
+                                    </div>
+                                </div>
+                                <div class="table-wrap">
+                                    <table id="tbl-programs">
+                                        <thead>
+                                            <tr>
+                                                <th data-sort>Name</th>
+                                                <th data-sort>Version</th>
+                                                <th data-sort>Publisher</th>
+                                                <th data-sort>Size</th>
+                                                <th data-sort>Safety</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <% const plist=programs.items.filter(i=> showIgnored ||
+                                                !ignoredProgram.has(i.itemKey)); %>
+                                                <% for (const p of plist) { %>
+                                                    <tr>
+                                                        <td>
+                                                            <%= p.name %>
+                                                        </td>
+                                                        <td class="mono">
+                                                            <%= p.version %>
+                                                        </td>
+                                                        <td>
+                                                            <%= p.publisher %>
+                                                        </td>
+                                                        <td class="mono" data-val="<%= p.sizeKb || 0 %>">
+                                                            <%= p.sizeKb ? formatBytes(p.sizeKb * 1024) : '-' %>
+                                                        </td>
+                                                        <td>
+                                                            <% if (p.critical) { %>
+                                                                <span class="badge badge-red"
+                                                                    title="<%= p.critical.reason %>">DO NOT
+                                                                    REMOVE</span>
+                                                                <% } else { %>
+                                                                    <span class="muted">Normal</span>
+                                                                    <% } %>
+                                                        </td>
+                                                        <td class="actions-cell">
+                                                            <button
+                                                                class="btn btn-xs <%= p.critical ? 'btn-red' : '' %>"
+                                                                data-preview
+                                                                data-title="Preview Uninstall: <%= p.name %>"
+                                                                data-section="uninstall" data-action="uninstall"
+                                                                data-target="<%= p.name %>"
+                                                                data-payload='<%= JSON.stringify({ kind: "desktop", name: p.name, uninstallString: p.uninstallString }) %>'
+                                                                <%=p.critical && p.critical.hardBlock ? 'disabled' : ''
+                                                                %>>Uninstall</button>
+                                                            <button class="btn btn-xs" data-ignore data-scope="program"
+                                                                data-key="<%= p.itemKey %>"
+                                                                data-label="<%= p.name %>">Ignore</button>
+                                                        </td>
+                                                    </tr>
+                                                    <% } %>
+                                        </tbody>
+                                    </table>
+                                </div>
+                    </div>
+                </div>
+                <% } %>
+
+                    <% if (tab==='appx' ) { %>
+                        <div class="panel">
+                            <div class="panel-head">
+                                <span>Windows Store / Appx Packages (Protected OS items locked)</span>
+                                <span class="muted mono">
+                                    <%= appx.items.length %> packages
+                                </span>
+                            </div>
+                            <div class="panel-body">
+                                <% if (appx.error) { %>
+                                    <div class="notice notice-red">
+                                        <%= appx.error %>
+                                    </div>
+                                    <% } %>
+                                        <div class="toolbar">
+                                            <input type="text" class="filter-input" data-table="tbl-appx"
+                                                placeholder="Filter Appx packages... (press /)">
+                                            <div class="toolbar-right">
+                                                <button class="btn btn-xs" data-export="csv" data-table="tbl-appx"
+                                                    data-filename="appx-packages">Export CSV</button>
+                                                <button class="btn btn-xs" data-export="json" data-table="tbl-appx"
+                                                    data-filename="appx-packages">Export JSON</button>
+                                            </div>
+                                        </div>
+                                        <div class="table-wrap">
+                                            <table id="tbl-appx">
+                                                <thead>
+                                                    <tr>
+                                                        <th data-sort>Package Name</th>
+                                                        <th data-sort>Version</th>
+                                                        <th data-sort>Protection</th>
+                                                        <th>Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <% const alist=appx.items.filter(i=> showIgnored ||
+                                                        !ignoredAppx.has(i.itemKey)); %>
+                                                        <% for (const a of alist) { %>
+                                                            <tr>
+                                                                <td class="mono">
+                                                                    <%= a.name %>
+                                                                </td>
+                                                                <td class="mono">
+                                                                    <%= a.version %>
+                                                                </td>
+                                                                <td>
+                                                                    <% if (a.doNotRemove) { %>
+                                                                        <span class="badge badge-red"
+                                                                            title="<%= a.criticalReason %>">DO NOT
+                                                                            REMOVE</span>
+                                                                        <span class="muted"
+                                                                            style="font-size:11px;margin-left:4px;">
+                                                                            <%= a.criticalReason %>
+                                                                        </span>
+                                                                        <% } else { %>
+                                                                            <span
+                                                                                class="badge badge-green">Removable</span>
+                                                                            <% } %>
+                                                                </td>
+                                                                <td class="actions-cell">
+                                                                    <button class="btn btn-xs" data-preview
+                                                                        data-title="Preview Appx Remove: <%= a.name %>"
+                                                                        data-section="uninstall" data-action="uninstall"
+                                                                        data-target="<%= a.name %>"
+                                                                        data-payload='<%= JSON.stringify({ kind: "appx", name: a.name, packageFullName: a.packageFullName, removeProvisioned: true }) %>'
+                                                                        <%=a.doNotRemove ? 'disabled' : ''
+                                                                        %>>Remove</button>
+                                                                    <button class="btn btn-xs" data-ignore
+                                                                        data-scope="appx" data-key="<%= a.itemKey %>"
+                                                                        data-label="<%= a.name %>">Ignore</button>
+                                                                </td>
+                                                            </tr>
+                                                            <% } %>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                            </div>
+                        </div>
+                        <% } %>
+
+                            <% if (tab==='blocker' ) { %>
+                                <div class="panel">
+                                    <div class="panel-head"><span>Hard App Blocker (Registry IFEO Debugger)</span></div>
+                                    <div class="panel-body">
+                                        <p class="muted" style="margin-top:0;">
+                                            Prevents any target <span class="mono">.exe</span> from launching via <span
+                                                class="mono">HKLM\...\Image File Execution
+                                                Options\&lt;app.exe&gt;\Debugger</span>. Critical Windows binaries are
+                                            blocked from this list.
+                                        </p>
+                                        <div class="toolbar">
+                                            <input type="text" id="ifeo-exe-input" class="mono"
+                                                placeholder="e.g. steam.exe" style="width:240px;">
+                                            <button type="button" class="btn btn-red" id="ifeo-preview-block">Block
+                                                .exe</button>
+                                            <button type="button" class="btn btn-green"
+                                                id="ifeo-preview-unblock">Unblock .exe</button>
+                                        </div>
+                                        <div class="table-wrap" style="margin-top:10px;">
+                                            <table>
+                                                <thead>
+                                                    <tr>
+                                                        <th>EXE Name</th>
+                                                        <th>Mode</th>
+                                                        <th>State</th>
+                                                        <th>Notes</th>
+                                                        <th>Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <% const blocks=blockedApps.filter(b=> b.mode === 'block'); %>
+                                                        <% if (!blocks.length) { %>
+                                                            <tr data-empty-row="1">
+                                                                <td colspan="5" class="muted">No blocked executables
+                                                                    saved yet.</td>
+                                                            </tr>
+                                                            <% } %>
+                                                                <% for (const b of blocks) { %>
+                                                                    <tr>
+                                                                        <td class="mono">
+                                                                            <%= b.exe_name %>
+                                                                        </td>
+                                                                        <td>
+                                                                            <%= b.mode %>
+                                                                        </td>
+                                                                        <td><span
+                                                                                class="badge <%= b.enabled ? 'badge-red' : 'badge-green' %>">
+                                                                                <%= b.enabled ? 'Blocked' : 'Allowed' %>
+                                                                            </span></td>
+                                                                        <td>
+                                                                            <%= b.notes || '' %>
+                                                                        </td>
+                                                                        <td class="actions-cell">
+                                                                            <button type="button"
+                                                                                class="btn btn-xs <%= b.enabled ? 'btn-green' : 'btn-red' %>"
+                                                                                data-preview
+                                                                                data-title="<%= b.enabled ? 'Unblock' : 'Block' %> <%= b.exe_name %>"
+                                                                                data-section="blocker"
+                                                                                data-action="ifeo_toggle"
+                                                                                data-target="<%= b.exe_name %>"
+                                                                                data-payload='<%= JSON.stringify({ exeName: b.exe_name, enable: !b.enabled }) %>'>
+                                                                                <%= b.enabled ? 'Unblock' : 'Block' %>
+                                                                            </button>
+                                                                        </td>
+                                                                    </tr>
+                                                                    <% } %>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                                <script>
+                                    function runIfeoPreview(enable) {
+                                        const exeName = document.getElementById('ifeo-exe-input').value.trim();
+                                        window.openActionPreview({
+                                            title: (enable ? 'Block Executable: ' : 'Unblock Executable: ') + exeName,
+                                            section: 'blocker',
+                                            action: 'ifeo_toggle',
+                                            target: exeName,
+                                            payload: { exeName, enable }
+                                        });
+                                    }
+                                    document.getElementById('ifeo-preview-block')?.addEventListener('click', () => runIfeoPreview(true));
+                                    document.getElementById('ifeo-preview-unblock')?.addEventListener('click', () => runIfeoPreview(false));
+                                </script>
+                                <% } %>
+
+                                    <% if (tab==='processes' ) { %>
+                                        <div class="panel">
+                                            <div class="panel-head"><span>Windows Power Plan Switcher</span></div>
+                                            <div class="panel-body">
+                                                <% if (powerPlans.error) { %>
+                                                    <div class="notice notice-red">
+                                                        <%= powerPlans.error %>
+                                                    </div>
+                                                    <% } %>
+                                                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                                            <% for (const pl of powerPlans.items) { %>
+                                                                <button class="btn <%= pl.active ? 'btn-green' : '' %>"
+                                                                    data-preview
+                                                                    data-title="Switch Power Plan: <%= pl.name %>"
+                                                                    data-section="power" data-action="set_plan"
+                                                                    data-target="<%= pl.name %>"
+                                                                    data-payload='<%= JSON.stringify({ guid: pl.guid }) %>'>
+                                                                    <%= pl.name %>
+                                                                        <%= pl.active ? '(Active)' : '' %>
+                                                                </button>
+                                                                <% } %>
+                                                        </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="panel">
+                                            <div class="panel-head">
+                                                <span>Running Processes (Top by RAM)</span>
+                                                <span class="muted mono">
+                                                    <%= processes.items.length %> shown
+                                                </span>
+                                            </div>
+                                            <div class="panel-body">
+                                                <div class="toolbar">
+                                                    <input type="text" class="filter-input" data-table="tbl-procs"
+                                                        placeholder="Filter processes... (press /)">
+                                                    <div class="toolbar-right">
+                                                        <button class="btn btn-xs" data-export="csv"
+                                                            data-table="tbl-procs"
+                                                            data-filename="running-processes">Export CSV</button>
+                                                        <button class="btn btn-xs" data-export="json"
+                                                            data-table="tbl-procs"
+                                                            data-filename="running-processes">Export JSON</button>
+                                                    </div>
+                                                </div>
+                                                <div class="table-wrap">
+                                                    <table id="tbl-procs">
+                                                        <thead>
+                                                            <tr>
+                                                                <th data-sort>PID</th>
+                                                                <th data-sort>Name</th>
+                                                                <th data-sort>RAM (MB)</th>
+                                                                <th data-sort>CPU (s)</th>
+                                                                <th data-sort>Priority</th>
+                                                                <th data-sort>Path</th>
+                                                                <th>Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            <% for (const pr of processes.items) { %>
+                                                                <tr>
+                                                                    <td class="mono" data-val="<%= pr.pid %>">
+                                                                        <%= pr.pid %>
+                                                                    </td>
+                                                                    <td class="mono">
+                                                                        <%= pr.name %>
+                                                                            <% if (pr.protected) { %><span
+                                                                                    class="badge badge-amber">SYS</span>
+                                                                                <% } %>
+                                                                    </td>
+                                                                    <td class="mono" data-val="<%= pr.ramMb %>">
+                                                                        <%= pr.ramMb %>
+                                                                    </td>
+                                                                    <td class="mono" data-val="<%= pr.cpuSec %>">
+                                                                        <%= pr.cpuSec %>
+                                                                    </td>
+                                                                    <td class="mono">
+                                                                        <%= pr.priority %>
+                                                                    </td>
+                                                                    <td class="mono cell-wrap muted">
+                                                                        <%= pr.path %>
+                                                                    </td>
+                                                                    <td class="actions-cell">
+                                                                        <button class="btn btn-xs btn-red"
+                                                                            <%=pr.protected ? 'disabled' : '' %>
+                                                                            data-preview data-title="Kill Process: <%=
+                                                                                pr.name %> (<%= pr.pid %>)"
+                                                                                    data-section="process"
+                                                                                    data-action="kill" data-target="<%=
+                                                                                        pr.name %>:<%= pr.pid %>"
+                                                                                            data-payload='<%=
+                                                                                                JSON.stringify({ pid:
+                                                                                                pr.pid, name: pr.name })
+                                                                                                %>'>Kill</button>
+                                                                        <button class="btn btn-xs" <%=pr.protected
+                                                                            ? 'disabled' : '' %> data-preview
+                                                                            data-title="Set Priority High: <%= pr.name
+                                                                                %>" data-section="process"
+                                                                                data-action="priority" data-target="<%=
+                                                                                    pr.name %>:<%= pr.pid %>"
+                                                                                        data-payload='<%=
+                                                                                            JSON.stringify({ pid:
+                                                                                            pr.pid, priority: "High" })
+                                                                                            %>'>High Prio</button>
+                                                                    </td>
+                                                                </tr>
+                                                                <% } %>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <% } %>
+
+                                            <%- include('layout/footer') %>
