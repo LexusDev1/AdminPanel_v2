@@ -4,6 +4,22 @@
     "description": "Local-only Windows 10/11 admin panel for crash telemetry, startup/app control, cache cleanup with before/after storage tracking, and app locks.",
     "main": "dist/server.js",
     "private": true,
+    "keywords": [
+        "windows",
+        "windows-11",
+        "windows-10",
+        "admin-panel",
+        "system-monitor",
+        "telemetry",
+        "startup-manager",
+        "cache-cleaner",
+        "powershell",
+        "nodejs",
+        "typescript",
+        "express",
+        "sqlite",
+        "localhost"
+    ],
     "scripts": {
         "build": "tsc -p tsconfig.json && tsc -p tsconfig.client.json && prettier --ignore-path .prettierignore --write dist public/js",
         "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
