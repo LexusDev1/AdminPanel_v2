@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { runPowerShell, runPowerShellJson } from '../core/sysExec';
 import { logAction } from '../core/history';
+import { invalidateCache } from '../core/ttlCache';
 import type { ActionExecutionResult, ActionPreview, CacheTarget, CleanupRunRow, SqliteDatabase } from '../../types';
 
 export interface DriveFreeSpace {
@@ -347,6 +348,16 @@ async function getRunningProcessNames(): Promise<Set<string>> {
 
 export async function getDriveFreeSpace(driveLetter = 'C:'): Promise<DriveFreeSpace> {
   const letter = String(driveLetter || 'C:').replace(/[^a-zA-Z]/g, '').slice(0, 1).toUpperCase() || 'C';
+  try {
+    const stat = fs.statfsSync(`${letter}:\\`);
+    const freeBytes = Number(stat.bavail) * Number(stat.bsize);
+    const totalBytes = Number(stat.blocks) * Number(stat.bsize);
+    if (Number.isFinite(freeBytes) && Number.isFinite(totalBytes) && totalBytes > 0) {
+      return { ok: true, drive: `${letter}:`, freeBytes, totalBytes };
+    }
+  } catch {
+    // Fall back to PowerShell CIM if statfsSync is unavailable
+  }
   const script = `
 $d = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${letter}:'" -ErrorAction SilentlyContinue
 if ($d) {
@@ -594,6 +605,8 @@ export async function cleanCaches(
     status: filesErrored > 0 ? 'partial' : 'ok',
     durationMs: Date.now() - started
   });
+
+  invalidateCache('caches:');
 
   return {
     ok: true,

@@ -56,7 +56,8 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   skip_recent_24h: '1',
   boot_task_name: 'WindowsAdminPanel',
   boot_task_trigger: 'AtLogOn',
-  port: '3742'
+  port: '54789',
+  host_alias: 'winpanel.localhost'
 };
 
 const NOISY_PROCESS_NAMES: string[] = [
@@ -94,10 +95,10 @@ const config = {
   DB_PATH: path.join(DATA_DIR, 'admin.db'),
   LOG_PATH: path.join(DATA_DIR, 'server.log'),
   HOST: '127.0.0.1',
-  DEFAULT_PORT: Number(process.env.PORT) || 3742,
+  DEFAULT_PORT: Number(process.env.PORT) || 54789,
   SESSION_COOKIE_NAME: 'wap_session',
   SESSION_TTL_HOURS: 12,
-  MAX_STDOUT_PREVIEW: 16384,
+  MAX_STDOUT_PREVIEW: 4096,
   MAX_LOGIN_ATTEMPTS: 5,
   PROTECTED_BINARIES,
   DEFAULT_SETTINGS,

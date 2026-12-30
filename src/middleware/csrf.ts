@@ -1,16 +1,20 @@
 import type { Request, Response, NextFunction } from 'express';
 
+function isLocalHostname(hostname: string): boolean {
+  return (
+    hostname === '127.0.0.1' ||
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost')
+  );
+}
+
 function isAllowedOrigin(originOrReferer: string | undefined, host: string | undefined): boolean {
   if (!originOrReferer) return true;
   try {
     const url = new URL(originOrReferer);
-    if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') return false;
-    const allowedHosts = new Set([
-      host || '',
-      `127.0.0.1:${url.port || '80'}`,
-      `localhost:${url.port || '80'}`
-    ]);
-    return allowedHosts.has(url.host) || url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+    if (!isLocalHostname(url.hostname)) return false;
+    if (host && url.host !== host) return false;
+    return true;
   } catch {
     return false;
   }

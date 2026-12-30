@@ -2,12 +2,19 @@ import express, { type Request, type Response } from 'express';
 import { getDb, getSetting } from '../db';
 import { getHistory } from '../services/core/history';
 import { listBackups } from '../services/core/backup';
+import { getStorageFootprint } from '../services/core/maintenance';
+import { getCachedOrFetch } from '../services/core/ttlCache';
 import { getEventViewerIssues, getReliabilityRecords, getWerReports } from '../services/telemetry/events';
 import { fetchBootTimes, saveBootTimes, getStoredBootTimes } from '../services/telemetry/bootTimes';
 import { getBatteryHistory } from '../services/telemetry/battery';
 import { getLiveStatus, getRingBuffer, getRecentSnapshots } from '../services/telemetry/watcher';
 import { scanAllStartupItems } from '../services/programs/startup';
-import { listInstalledPrograms, listAppxPackages, type AppxItem, type ProgramItem } from '../services/programs/programs';
+import {
+  listInstalledPrograms,
+  listAppxPackages,
+  type AppxItem,
+  type ProgramItem
+} from '../services/programs/programs';
 import { listProcesses, type ProcessListItem } from '../services/programs/processes';
 import { listPowerPlans } from '../services/programs/power';
 import { listSavedAppControls, enrichLocksWithLiveState } from '../services/programs/ifeo';
@@ -40,15 +47,18 @@ router.get('/', (_req: Request, res: Response) => {
 router.get('/telemetry', async (req: Request, res: Response) => {
   const db = getDb();
   const showIgnored = req.query.ignored === '1';
-  const [eventsRes, relRes, bootRes] = await Promise.all([
-    getEventViewerIssues({ days: 14, maxEvents: 60 }),
-    getReliabilityRecords({ days: 14, maxItems: 50 }),
-    fetchBootTimes({ limit: 20 })
+  const refresh = req.query.refresh === '1';
+
+  const [eventsRes, relRes, bootRes, werRes] = await Promise.all([
+    getCachedOrFetch('telemetry:events', 60000, () => getEventViewerIssues({ days: 14, maxEvents: 60 }), refresh),
+    getCachedOrFetch('telemetry:reliability', 120000, () => getReliabilityRecords({ days: 14, maxItems: 50 }), refresh),
+    getCachedOrFetch('telemetry:boot', 120000, () => fetchBootTimes({ limit: 20 }), refresh),
+    getCachedOrFetch('telemetry:wer', 60000, async () => getWerReports({ limit: 40 }), refresh)
   ]);
+
   if (bootRes.ok && bootRes.items.length) {
     saveBootTimes(db, bootRes.items);
   }
-  const werRes = getWerReports({ limit: 40 });
   const ignoredEvents = getIgnoreSet(db, 'event');
   const ignoredRel = getIgnoreSet(db, 'reliability');
   const ignoredWer = getIgnoreSet(db, 'wer');
@@ -76,6 +86,7 @@ router.get('/programs', async (req: Request, res: Response) => {
   const qTab = typeof req.query.tab === 'string' ? req.query.tab : 'startup';
   const tab = ['startup', 'uninstall', 'appx', 'blocker', 'processes'].includes(qTab) ? qTab : 'startup';
   const showIgnored = req.query.ignored === '1';
+  const refresh = req.query.refresh === '1';
 
   const data: {
     title: string;
@@ -112,13 +123,16 @@ router.get('/programs', async (req: Request, res: Response) => {
   };
 
   if (tab === 'startup') {
-    data.startupItems = await scanAllStartupItems(db);
+    data.startupItems = await getCachedOrFetch('startup:all', 60000, () => scanAllStartupItems(db), refresh);
   } else if (tab === 'uninstall') {
-    data.programs = await listInstalledPrograms(db);
+    data.programs = await getCachedOrFetch('programs:desktop', 120000, () => listInstalledPrograms(db), refresh);
   } else if (tab === 'appx') {
-    data.appx = await listAppxPackages(db);
+    data.appx = await getCachedOrFetch('appx:all', 120000, () => listAppxPackages(db), refresh);
   } else if (tab === 'processes') {
-    const [procs, plans] = await Promise.all([listProcesses({ limit: 100 }), listPowerPlans()]);
+    const [procs, plans] = await Promise.all([
+      getCachedOrFetch('processes:list', 10000, () => listProcesses({ limit: 100 }), refresh),
+      getCachedOrFetch('power:plans', 60000, () => listPowerPlans(), refresh)
+    ]);
     data.processes = procs;
     data.powerPlans = plans;
   }
@@ -129,8 +143,10 @@ router.get('/programs', async (req: Request, res: Response) => {
 router.get('/caches', async (req: Request, res: Response) => {
   const db = getDb();
   const showIgnored = req.query.ignored === '1';
+  const refresh = req.query.refresh === '1';
   const skipRecent24h = getSetting('skip_recent_24h', '1') === '1';
-  const scan = await scanCaches({ skipRecent24h });
+  const cacheKey = `caches:skip${skipRecent24h ? '1' : '0'}`;
+  const scan = await getCachedOrFetch(cacheKey, 45000, () => scanCaches({ skipRecent24h }), refresh);
   const summary = getCleanupSummary(db);
   const ignoredCaches = getIgnoreSet(db, 'cache');
 
@@ -156,9 +172,13 @@ router.get('/app-locks', async (_req: Request, res: Response) => {
   });
 });
 
-router.get('/boot-modes', async (_req: Request, res: Response) => {
+router.get('/boot-modes', async (req: Request, res: Response) => {
   const db = getDb();
-  const [bootTask, powerPlans] = await Promise.all([getBootTaskStatus(), listPowerPlans()]);
+  const refresh = req.query.refresh === '1';
+  const [bootTask, powerPlans] = await Promise.all([
+    getCachedOrFetch('boot_task:status', 60000, () => getBootTaskStatus(), refresh),
+    getCachedOrFetch('power:plans', 60000, () => listPowerPlans(), refresh)
+  ]);
   const modes = listQuickModes(db);
   res.render('bootModes', {
     title: 'Boot & Quick Modes',
@@ -199,7 +219,8 @@ router.get('/settings', (_req: Request, res: Response) => {
   res.render('settings', {
     title: 'Settings',
     settings,
-    ignoreList
+    ignoreList,
+    footprint: getStorageFootprint()
   });
 });
 

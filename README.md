@@ -83,7 +83,7 @@ npm run build
 npm start
 ```
 
-1. Open `http://127.0.0.1:3742` in your browser.
+1. Open `http://winpanel.localhost:54789` (or `http://127.0.0.1:54789`) in your browser.
 2. Create your local PIN or password on first launch.
 3. For full access to Event ID `100` boot logs, `HKLM` Registry edits, and system caches, run your terminal as **Administrator** (or register the scheduled task from **Boot & Modes**).
 

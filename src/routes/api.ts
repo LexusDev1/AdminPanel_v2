@@ -2,6 +2,8 @@ import express, { type Request, type Response } from 'express';
 import { getDb, getSetting, setSetting } from '../db';
 import { getIsAdminSync } from '../services/core/adminCheck';
 import { logAction } from '../services/core/history';
+import { getStorageFootprint, runLightweightMaintenance } from '../services/core/maintenance';
+import { invalidateCache } from '../services/core/ttlCache';
 import { runPowerShell, runCmd } from '../services/core/sysExec';
 import { previewRestoreBackup, restoreRegistryBackup } from '../services/core/backup';
 import { toCsv, formatBytes } from '../services/core/exportUtil';
@@ -83,6 +85,7 @@ router.post('/settings/theme', (req: Request, res: Response) => {
 router.post('/settings/skip-recent', (req: Request, res: Response) => {
   const val = req.body.enabled ? '1' : '0';
   setSetting('skip_recent_24h', val);
+  invalidateCache('caches:');
   res.json({ ok: true, skipRecent24h: val === '1' });
 });
 
@@ -98,6 +101,33 @@ router.post('/settings/watcher', (req: Request, res: Response) => {
   setSetting('watcher_disk_queue_threshold', String(diskTh));
   setSetting('watcher_net_kbps_threshold', String(netTh));
   res.json({ ok: true, message: 'Thresholds saved. Interval applies on next restart.' });
+});
+
+router.post('/settings/trim', (_req: Request, res: Response) => {
+  const result = runLightweightMaintenance(getDb());
+  const footprint = getStorageFootprint();
+  res.json({ ok: true, result, footprint });
+});
+
+router.post('/settings/address', (req: Request, res: Response) => {
+  const port = Number(req.body.port);
+  const alias = String(req.body.hostAlias || 'winpanel.localhost')
+    .trim()
+    .toLowerCase();
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+    res.status(400).json({ error: 'Port must be between 1024 and 65535.' });
+    return;
+  }
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)*\.localhost$/.test(alias) && alias !== 'localhost' && alias !== '127.0.0.1') {
+    res.status(400).json({ error: 'Host alias must end in .localhost (e.g. winpanel.localhost).' });
+    return;
+  }
+  setSetting('port', String(port));
+  setSetting('host_alias', alias);
+  res.json({
+    ok: true,
+    message: `Saved http://${alias}:${port}. Restart the server to apply.`
+  });
 });
 
 router.post('/ignore', (req: Request, res: Response) => {
@@ -250,10 +280,14 @@ router.post('/action/execute', async (req: Request, res: Response) => {
 
     if (section === 'startup' && action === 'toggle') {
       result = await toggleStartupItem(db, p as unknown as StartupToggleInput);
+      invalidateCache('startup:');
     } else if (section === 'uninstall' && action === 'uninstall') {
       result = await uninstallProgram(db, p as unknown as UninstallTarget);
+      invalidateCache('programs:');
+      invalidateCache('appx:');
     } else if (section === 'process' && action === 'kill') {
       result = await killProcess(db, p.pid as number | string, p.name as string | undefined);
+      invalidateCache('processes:');
     } else if (section === 'process' && action === 'priority') {
       result = await setProcessPriority(
         db,
@@ -261,8 +295,10 @@ router.post('/action/execute', async (req: Request, res: Response) => {
         String(p.priority || ''),
         String(p.name || '')
       );
+      invalidateCache('processes:');
     } else if (section === 'power' && action === 'set_plan') {
       result = await setPowerPlan(db, String(p.guid || ''));
+      invalidateCache('power:');
     } else if (section === 'blocker' && action === 'ifeo_toggle') {
       result = await setIfeoBlock(db, String(p.exeName || ''), p.enable !== false, String(p.notes || ''));
     } else if (section === 'lock' && action === 'app_lock') {
@@ -274,6 +310,7 @@ router.post('/action/execute', async (req: Request, res: Response) => {
       });
     } else if (section === 'boot_task') {
       result = await runBootTaskAction(db, action || 'install', String(p.trigger || 'AtLogOn'));
+      invalidateCache('boot_task:');
     } else if (section === 'backup' && action === 'restore') {
       result = await restoreRegistryBackup(db, p.id as number | string);
       logAction(db, {
@@ -288,6 +325,8 @@ router.post('/action/execute', async (req: Request, res: Response) => {
       });
     } else if (section === 'quick_mode') {
       result = await runQuickMode(db, p.id as number | string);
+      invalidateCache('power:');
+      invalidateCache('caches:');
     } else if (section === 'snippet' && action === 'run') {
       const snip = db.prepare('SELECT * FROM saved_snippets WHERE id = ?').get(Number(p.id)) as
         | SavedSnippetRow

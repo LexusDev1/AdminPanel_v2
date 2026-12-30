@@ -13,6 +13,7 @@ import { csrfGuard } from "./src/middleware/csrf";
 import { attachDryRun } from "./src/middleware/dryRun";
 import { checkIsAdmin, getIsAdminSync } from "./src/services/core/adminCheck";
 import { formatBytes, formatDurationMs } from "./src/services/core/exportUtil";
+import { runLightweightMaintenance } from "./src/services/core/maintenance";
 import {
     startWatcher,
     stopWatcher,
@@ -92,7 +93,8 @@ const port =
 
 const server = app.listen(port, config.HOST, async () => {
     const admin = await checkIsAdmin();
-    console.log(`Windows Admin Panel running at http://${config.HOST}:${port}`);
+    const alias = getSetting("host_alias", "winpanel.localhost") || "winpanel.localhost";
+    console.log(`Windows Admin Panel running at http://${alias}:${port} (http://${config.HOST}:${port})`);
     console.log(
         `SQLite driver: ${getDriverName()} | Elevated Admin: ${admin ? "YES" : "NO"} | Auth configured: ${isAuthConfigured() ? "YES" : "NO (first-run setup)"}`,
     );
@@ -101,6 +103,8 @@ const server = app.listen(port, config.HOST, async () => {
     );
 
     startWatcher();
+    runLightweightMaintenance(db);
+    setInterval(() => runLightweightMaintenance(db), 6 * 3600 * 1000).unref();
     readAndRecordBattery(db, { save: true })
         .then((b) => {
             if (b && b.ok) setCachedBatteryHealth(b.healthPct, b.chargePct);

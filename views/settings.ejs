@@ -17,9 +17,26 @@
                 </div>
                 <div class="mono muted" style="font-size:11.5px;margin-top:10px;">
                     SQLite Driver: <%= dbDriver %><br>
-                        Bound Address: 127.0.0.1:<%= settings.port || 3742 %><br>
-                            Login Kind: <%= settings.auth_kind || 'password' %>
+                    Address: http://<%= settings.host_alias || 'winpanel.localhost' %>:<%= settings.port || 54789 %> (127.0.0.1)<br>
+                    Login Kind: <%= settings.auth_kind || 'password' %><br>
+                    App Storage: <%= formatBytes(footprint.totalBytes) %> (DB <%= formatBytes(footprint.dbBytes) %>, <%= footprint.regFileCount %> .reg backups <%= formatBytes(footprint.backupsBytes) %>, Logs <%= formatBytes(footprint.logBytes) %>)
                 </div>
+                <form id="address-form" style="margin-top:10px;">
+                    <div class="grid-2">
+                        <div class="form-row">
+                            <label>Localhost Alias</label>
+                            <input id="addr-alias" type="text" class="mono" value="<%= settings.host_alias || 'winpanel.localhost' %>">
+                        </div>
+                        <div class="form-row">
+                            <label>Port (1024–65535)</label>
+                            <input id="addr-port" type="number" value="<%= settings.port || 54789 %>">
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:8px;">
+                        <button type="submit" class="btn btn-xs btn-green">Save Address</button>
+                        <button type="button" id="btn-trim-storage" class="btn btn-xs">Trim Old Logs &amp; Backups</button>
+                    </div>
+                </form>
             </div>
         </div>
 
@@ -110,6 +127,23 @@
                 const res = await window.apiPost('/api/settings/theme', { theme: e.target.value });
                 document.documentElement.setAttribute('data-theme', res.theme);
                 window.showToast('Theme saved.', 'green');
+            } catch (err) { window.showToast(err.message, 'red'); }
+        });
+        document.getElementById('btn-trim-storage')?.addEventListener('click', async () => {
+            try {
+                await window.apiPost('/api/settings/trim', {});
+                window.showToast('Trimmed old logs, snapshots, and .reg backups.', 'green');
+                setTimeout(() => location.reload(), 400);
+            } catch (err) { window.showToast(err.message, 'red'); }
+        });
+        document.getElementById('address-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const res = await window.apiPost('/api/settings/address', {
+                    hostAlias: document.getElementById('addr-alias').value,
+                    port: Number(document.getElementById('addr-port').value)
+                });
+                window.showToast(res.message || 'Address saved.', 'green');
             } catch (err) { window.showToast(err.message, 'red'); }
         });
         document.getElementById('watcher-form')?.addEventListener('submit', async (e) => {
